@@ -932,12 +932,23 @@ begin
    if Processes.Locate_Command ("gnatprove") = "" then
       Record_Evidence ("gnatprove", "failed", "gnatprove not installed");
    else
+      --  GNATprove speed. -j0 uses every core (gnatprove defaults to one).
+      --  Z3 goes first: it settles the nonlinear-arithmetic checks CVC5 can
+      --  spend thousands of steps on, and CVC5 still follows for the rest;
+      --  Alt-Ergo stays last, where its fast failures cost nothing.
+      --  --memcached-server=file:<dir> (no server involved) keeps every proved
+      --  result in obj/gnatprove-cache and reuses it on later runs, so after an
+      --  edit only the touched checks are proved again; CI saves and restores
+      --  that folder between runs. The path must be absolute and must exist.
+      Ada.Directories.Create_Path (Root & "/obj/gnatprove-cache");
       declare
          RC : constant Integer :=
            Run_Cap
              (Root,
               "gnatprove -P identity.gpr -aP " & Processes.Shell_Quote (Root & "/../cryptolib")
-              & " --mode=all --level=2 -j0 -f");
+              & " --mode=all --level=2 -j0 -f --prover=z3,cvc5,altergo"
+              & " --memcached-server="
+              & Processes.Shell_Quote ("file:" & Root & "/obj/gnatprove-cache"));
          Captured       : constant String := To_String (Last_Output);
          Unproved  : Natural := 0;
          Legality  : Natural := 0;
