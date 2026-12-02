@@ -36,24 +36,21 @@ with Project_Tools.Files;
 with Project_Tools.Processes;
 with Project_Tools.Text;
 
-with Representation;
-with Representation.Documents;
-with Representation.Inputs;
-with Representation.JSON.Documents;
+with Jsonlib.Documents;
+with Jsonlib.Errors;
+with Jsonlib.Parsers;
 
 procedure Gate_Selftests is
 
    package Files renames Project_Tools.Files;
    package Processes renames Project_Tools.Processes;
-   package DM renames Representation.Documents;
-   package JD renames Representation.JSON.Documents;
+   package DM renames Jsonlib.Documents;
+   package JE renames Jsonlib.Errors;
+   package JP renames Jsonlib.Parsers;
 
    use Ada.Strings.Unbounded;
-   use type DM.Node_Ref;
-   use type DM.Node_Kind;
-
-   subtype Byte is Representation.Byte;
-   subtype Byte_Array is Representation.Byte_Array;
+   use type DM.Node;
+   use type DM.Value_Kind;
 
    type Str_Array is array (Positive range <>) of Unbounded_String;
 
@@ -573,24 +570,6 @@ procedure Gate_Selftests is
    --  JSON: the fixtures listed by registries/persisted-formats.json.
    ---------------------------------------------------------------------------
 
-   function To_Bytes (Value : String) return Byte_Array is
-      Result : Byte_Array (1 .. Value'Length);
-   begin
-      for I in Result'Range loop
-         Result (I) := Byte (Character'Pos (Value (Value'First + I - 1)));
-      end loop;
-      return Result;
-   end To_Bytes;
-
-   function To_Str (Value : Byte_Array) return String is
-      Result : String (1 .. Value'Length);
-   begin
-      for I in Result'Range loop
-         Result (I) := Character'Val (Natural (Value (Value'First + I - 1)));
-      end loop;
-      return Result;
-   end To_Str;
-
    function Persisted_Fixtures (Path : String) return Str_Array is
       Content : constant String := Read_File (Path);
       Buffer  : array (1 .. 1024) of Unbounded_String;
@@ -600,39 +579,37 @@ procedure Gate_Selftests is
          return [1 .. 0 => <>];
       end if;
       declare
-         Data    : aliased constant Byte_Array := To_Bytes (Content);
-         Src     : aliased Representation.Inputs.Array_Source (Data'Access);
-         Doc     : DM.Document (Node_Capacity => 8192, Text_Capacity => 131_072);
-         Outcome : JD.Decode_Result;
-         Root    : DM.Node_Ref;
-         Formats : DM.Node_Ref;
+         Doc     : DM.Document;
+         Error   : JE.Error_Info;
+         Root    : DM.Node;
+         Formats : DM.Node;
       begin
-         JD.Decode (Doc, Src'Access, Outcome);
-         if not Outcome.Ok then
+         JP.Parse (Content, Doc, Error);
+         if JE.Failed (Error) then
             return [1 .. 0 => <>];
          end if;
          Root := DM.Root (Doc);
-         Formats := DM.Find (Doc, Root, To_Bytes ("formats"));
+         Formats := DM.Member (Doc, Root, "formats");
          if Formats = DM.No_Node then
             return [1 .. 0 => <>];
          end if;
          for I in 1 .. DM.Length (Doc, Formats) loop
             declare
-               Entry_Node    : constant DM.Node_Ref := DM.Element (Doc, Formats, I);
-               Fixtures_Node : constant DM.Node_Ref :=
-                 DM.Find (Doc, Entry_Node, To_Bytes ("fixtures"));
+               Entry_Node    : constant DM.Node := DM.Element (Doc, Formats, I);
+               Fixtures_Node : constant DM.Node :=
+                 DM.Member (Doc, Entry_Node, "fixtures");
             begin
                if Fixtures_Node /= DM.No_Node then
                   for J in 1 .. DM.Length (Doc, Fixtures_Node) loop
                      declare
-                        Fx : constant DM.Node_Ref :=
+                        Fx : constant DM.Node :=
                           DM.Element (Doc, Fixtures_Node, J);
                      begin
-                        if DM.Kind (Doc, Fx) = DM.String_Node
+                        if DM.Kind (Doc, Fx) = DM.String_Value
                           and then Count < Buffer'Last
                         then
                            Count := Count + 1;
-                           Buffer (Count) := U (To_Str (DM.Text (Doc, Fx)));
+                           Buffer (Count) := U (DM.As_String (Doc, Fx));
                         end if;
                      end;
                   end loop;

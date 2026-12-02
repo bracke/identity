@@ -20,16 +20,16 @@ gnat_native = "=15.2.1"
 [[depends-on]]
 project_tools = "*"
 
-# The stack's Ada JSON parser: the "every listed fixture exists" case walks
-# registries/persisted-formats.json rather than shelling out to grep/python.
+# The stack's published Ada JSON parser: the "every listed fixture exists"
+# case walks registries/persisted-formats.json rather than using grep/python.
 [[depends-on]]
-representation = "*"
+jsonlib = "*"
 
 [[pins]]
 project_tools = { path = "../../../project_tools" }
 
 [[pins]]
-representation = { path = "../../../representation" }
+jsonlib = { path = "../../../jsonlib" }
 
 [build-profiles]
 "*" = "development"

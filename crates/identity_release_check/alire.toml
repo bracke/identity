@@ -21,10 +21,10 @@ gnat_native = "=15.2.1"
 [[depends-on]]
 project_tools = "*"
 
-# The stack's Ada JSON parser: registries/proof-scope.json is parsed here rather
-# than shelling out to python.
+# The stack's published Ada JSON parser: registries/proof-scope.json is parsed
+# here rather than shelling out to python.
 [[depends-on]]
-representation = "*"
+jsonlib = "*"
 
 # SHA-256 for the artifact-digests gate, replacing sha256sum.
 [[depends-on]]
@@ -34,7 +34,7 @@ cryptolib = "*"
 project_tools = { path = "../../../project_tools" }
 
 [[pins]]
-representation = { path = "../../../representation" }
+jsonlib = { path = "../../../jsonlib" }
 
 [[pins]]
 cryptolib = { path = "../../../cryptolib" }

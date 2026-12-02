@@ -25,10 +25,9 @@ with Project_Tools.Files;
 with Project_Tools.Processes;
 with Project_Tools.Text;
 
-with Representation;
-with Representation.Documents;
-with Representation.Inputs;
-with Representation.JSON.Documents;
+with Jsonlib.Documents;
+with Jsonlib.Errors;
+with Jsonlib.Parsers;
 
 with CryptoLib.Hashes;
 
@@ -36,15 +35,13 @@ procedure Release_Check is
 
    package Files renames Project_Tools.Files;
    package Processes renames Project_Tools.Processes;
-   package DM renames Representation.Documents;
-   package JD renames Representation.JSON.Documents;
+   package DM renames Jsonlib.Documents;
+   package JE renames Jsonlib.Errors;
+   package JP renames Jsonlib.Parsers;
 
    use Ada.Strings.Unbounded;
-   use type DM.Node_Ref;
-   use type DM.Node_Kind;
-
-   subtype Byte is Representation.Byte;
-   subtype Byte_Array is Representation.Byte_Array;
+   use type DM.Node;
+   use type DM.Value_Kind;
 
    type Str_Array is array (Positive range <>) of Unbounded_String;
 
@@ -412,26 +409,8 @@ procedure Release_Check is
    end SHA256_Hex;
 
    ---------------------------------------------------------------------------
-   --  proof-scope.json (Representation JSON)
+   --  proof-scope.json
    ---------------------------------------------------------------------------
-
-   function To_Bytes (Value : String) return Byte_Array is
-      Result : Byte_Array (1 .. Value'Length);
-   begin
-      for I in Result'Range loop
-         Result (I) := Byte (Character'Pos (Value (Value'First + I - 1)));
-      end loop;
-      return Result;
-   end To_Bytes;
-
-   function To_Str (Value : Byte_Array) return String is
-      Result : String (1 .. Value'Length);
-   begin
-      for I in Result'Range loop
-         Result (I) := Character'Val (Natural (Value (Value'First + I - 1)));
-      end loop;
-      return Result;
-   end To_Str;
 
    --  The non-excluded package names listed by registries/proof-scope.json.
    function Proof_Packages (Path : String) return Str_Array is
@@ -443,42 +422,37 @@ procedure Release_Check is
          return [1 .. 0 => <>];
       end if;
       declare
-         Data    : aliased constant Byte_Array := To_Bytes (Content);
-         Src     : aliased Representation.Inputs.Array_Source (Data'Access);
-         Doc     : DM.Document
-           (Node_Capacity => 8192, Text_Capacity => 131_072);
-         Outcome : JD.Decode_Result;
-         Root_N  : DM.Node_Ref;
-         Pkgs    : DM.Node_Ref;
+         Doc     : DM.Document;
+         Error   : JE.Error_Info;
+         Root_N  : DM.Node;
+         Pkgs    : DM.Node;
       begin
-         JD.Decode (Doc, Src'Access, Outcome);
-         if not Outcome.Ok then
+         JP.Parse (Content, Doc, Error);
+         if JE.Failed (Error) then
             return [1 .. 0 => <>];
          end if;
          Root_N := DM.Root (Doc);
-         Pkgs := DM.Find (Doc, Root_N, To_Bytes ("packages"));
+         Pkgs := DM.Member (Doc, Root_N, "packages");
          if Pkgs = DM.No_Node then
             return [1 .. 0 => <>];
          end if;
          for I in 1 .. DM.Length (Doc, Pkgs) loop
             declare
-               Ent      : constant DM.Node_Ref := DM.Element (Doc, Pkgs, I);
-               Name_N   : constant DM.Node_Ref :=
-                 DM.Find (Doc, Ent, To_Bytes ("name"));
-               Excl_N   : constant DM.Node_Ref :=
-                 DM.Find (Doc, Ent, To_Bytes ("excluded"));
+               Ent      : constant DM.Node := DM.Element (Doc, Pkgs, I);
+               Name_N   : constant DM.Node := DM.Member (Doc, Ent, "name");
+               Excl_N   : constant DM.Node := DM.Member (Doc, Ent, "excluded");
                Excluded : constant Boolean :=
                  Excl_N /= DM.No_Node
-                 and then DM.Kind (Doc, Excl_N) = DM.Bool_Node
-                 and then DM.Bool_Value (Doc, Excl_N);
+                 and then DM.Kind (Doc, Excl_N) = DM.Boolean_Value
+                 and then DM.As_Boolean (Doc, Excl_N);
             begin
                if Name_N /= DM.No_Node
-                 and then DM.Kind (Doc, Name_N) = DM.String_Node
+                 and then DM.Kind (Doc, Name_N) = DM.String_Value
                  and then not Excluded
                  and then Count < Buffer'Last
                then
                   Count := Count + 1;
-                  Buffer (Count) := U (To_Str (DM.Text (Doc, Name_N)));
+                  Buffer (Count) := U (DM.As_String (Doc, Name_N));
                end if;
             end;
          end loop;
